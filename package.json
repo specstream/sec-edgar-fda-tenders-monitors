@@ -1,0 +1,11 @@
+{
+  "name": "sec-edgar-fda-tenders-monitors",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^7.0.0"
+  }
+}
