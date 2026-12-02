@@ -46,7 +46,7 @@ DELIVERY_WEBHOOK_SECRET=... python python/weekly_delivery.py "<order link>" \
 python python/weekly_delivery.py "<order link>" --contains "Product code=DXY"
 ```
 
-The recipe reads the rows as JSON from `/v1/data/lists/orders/<order id>/download?token=<token>&format=json` (`format=csv` and `format=xlsx` work too), matches rows across weeks by their `Source` URL, writes `deliveries/delivery_NNN.csv`, and posts each new row as `{"text": ..., "row": {...}}`. With a secret set, each post carries `X-Signature-SHA256`, an HMAC of the body; `python/receive_webhook.py` is a receiver that checks it.
+The recipe reads the rows as JSON from `/v1/data/lists/orders/<order id>/download?token=<token>&format=json` (`format=csv` and `format=xlsx` work too), matches rows across weeks by their whole content (several rows can share one source page), writes `deliveries/delivery_NNN.csv`, and posts each new row as `{"text": ..., "row": {...}}`. With a secret set, each post carries `X-Signature-SHA256`, an HMAC of the body; `python/receive_webhook.py` is a receiver that checks it.
 
 Python needs only the standard library. TypeScript runs with `npx tsx` on Node 18+.
 

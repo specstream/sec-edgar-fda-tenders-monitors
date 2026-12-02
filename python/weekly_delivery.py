@@ -6,8 +6,8 @@ apply your filter, and post each new row to your webhook (Slack, a CRM, n8n, Zap
 
 Each delivery mail links its order page, https://specstream.ai/data/order/<order id>?token=<token>. The same order
 gives the rows as JSON, CSV or Excel at /v1/data/lists/orders/<order id>/download?token=<token>&format=json; the
-download closes after its window, so run this when the mail arrives (a mail rule or a weekly cron). Rows are
-matched across weeks by their Source URL. Standard library only.
+download closes after its window, so run this when the mail arrives (a mail rule or a weekly cron). A row is
+matched across weeks by its whole content, since several rows can share one source page. Standard library only.
 """
 import argparse
 import csv
@@ -39,6 +39,12 @@ def rows_of(link: str) -> list[dict]:
     except urllib.error.HTTPError as error:
         message = json.load(error).get("error", {}).get("message", "")
         raise SystemExit(f"download answered {error.code}: {message}") from None
+
+
+def key(row: dict) -> str:
+    """The row's identity: all its cells, because several rows (a sanctions list, a permits portal) share one Source."""
+    cells = {k: v for k, v in row.items() if not k.startswith("_")}
+    return hashlib.sha256(json.dumps(cells, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def keep(row: dict, minimums: list[tuple[str, float]], contains: list[tuple[str, str]]) -> bool:
@@ -78,7 +84,7 @@ def main() -> None:
     contains = [tuple(m.split("=", 1)) for m in args.contains]
 
     rows = rows_of(args.link)
-    new = [r for r in rows if (r.get("Source") or json.dumps(r, sort_keys=True)) not in seen]
+    new = [r for r in rows if key(r) not in seen]
     picked = [r for r in new if keep(r, minimums, contains)]
     if picked:
         target = out / f"delivery_{len(list(out.glob('delivery_*.csv'))) + 1:03d}.csv"
@@ -92,7 +98,7 @@ def main() -> None:
             post(args.webhook, row, args.secret)
         print(f"posted {len(picked)} rows to the webhook")
     with seen_file.open("a") as f:
-        f.writelines((r.get("Source") or json.dumps(r, sort_keys=True)) + "\n" for r in new)
+        f.writelines(key(r) + "\n" for r in new)
     print(f"{len(rows)} rows in the delivery, {len(new)} new, {len(picked)} pass your filter")
 
 

@@ -1,11 +1,17 @@
 // Take a monitor's weekly delivery into your systems: rows never seen before go to your webhook. Node 18+.
 //   npx tsx typescript/weeklyDelivery.ts "<the order link from the delivery mail>" https://hooks.slack.com/services/...
 //   npx tsx typescript/weeklyDelivery.ts --sample /data/tenders          # the free sample, same columns, no account
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const SITE = "https://specstream.ai";
 type Row = Record<string, string>;
+
+// A row's identity is all its cells: several rows (a sanctions list, a permits portal) can share one Source.
+function key(row: Row): string {
+  const cells = Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("_")).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return createHash("sha256").update(JSON.stringify(cells)).digest("hex");
+}
 
 function downloadUrl(link: string): string {
   const url = new URL(link);
@@ -43,9 +49,9 @@ const webhook = arg === "--sample" ? process.env.DELIVERY_WEBHOOK : (second ?? p
 const seenFile = process.env.SEEN_FILE ?? "seen.txt";
 const seen = new Set(existsSync(seenFile) ? readFileSync(seenFile, "utf8").split("\n") : []);
 const all = await rows(arg, arg === "--sample" ? second : undefined);
-const fresh = all.filter((row) => !seen.has(row.Source ?? JSON.stringify(row)));
+const fresh = all.filter((row) => !seen.has(key(row)));
 for (const row of fresh) {
   if (webhook) await post(webhook, row);
-  appendFileSync(seenFile, `${row.Source ?? JSON.stringify(row)}\n`);
+  appendFileSync(seenFile, `${key(row)}\n`);
 }
 console.log(`${all.length} rows, ${fresh.length} new${webhook ? ", posted to the webhook" : ""}`);
